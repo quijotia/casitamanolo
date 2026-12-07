@@ -64,6 +64,32 @@ const anguloPara = (radio: number) => {
 };
 const anguloReposo = anguloPara(1.1 * R);
 const angulos = pistas.map((p) => anguloPara(p.r));
+
+// --- Propuestas nuevas del índice (pruebas: ?indice=d|e|f) -----------------
+// E, la hoja de contactos: los fotogramas se numeran seguidos, como en un
+// carrete, y cada sala se corta en tiras de cuatro como las de 6×6.
+let fotograma = 0;
+const tiras = (est: (typeof estaciones)[number]) => {
+    const fotos = discosDe(est).map((d) => ({ d, n: ++fotograma }));
+    const cortes: (typeof fotos)[] = [];
+    for (let k = 0; k < fotos.length; k += 4) cortes.push(fotos.slice(k, k + 4));
+    return cortes;
+};
+const hoja = estaciones.map((est) => tiras(est));
+const etiquetas = (est: (typeof estaciones)[number]) =>
+    discosDe(est).map((d) => t(d.etiqueta, idioma)).join(', ');
+
+// F, como en la portada: el balón de los docus. Pentágono en el centro,
+// costuras hasta la mitad y de ahí se abren en dos hasta el borde.
+const gr = (g: number) => (g * Math.PI) / 180;
+const pt = (cx: number, cy: number, r: number, g: number) =>
+    `${(cx + r * Math.cos(gr(g))).toFixed(1)},${(cy + r * Math.sin(gr(g))).toFixed(1)}`;
+const balon = { cx: 80, cy: 130, r: 44 };
+const giros = [-90, -18, 54, 126, 198];
+const balonPentagono = giros.map((g) => pt(balon.cx, balon.cy, 15, g)).join(' ');
+const balonCosturas = giros.map((g) =>
+    `M ${pt(balon.cx, balon.cy, 15, g)} L ${pt(balon.cx, balon.cy, 29, g)} M ${pt(balon.cx, balon.cy, 29, g)} L ${pt(balon.cx, balon.cy, balon.r, g - 26)} M ${pt(balon.cx, balon.cy, 29, g)} L ${pt(balon.cx, balon.cy, balon.r, g + 26)}`
+).join(' ');
 ---
 
 <!DOCTYPE html>
@@ -81,6 +107,27 @@ const angulos = pistas.map((p) => anguloPara(p.r));
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&display=swap" rel="stylesheet">
+    <!-- PRUEBAS: ?indice=d (cartelera) · ?indice=e (hoja de contactos) · ?indice=f (como la portada) · ?indice=c (el disco, el de ahora) -->
+    <script is:inline>
+        (function () {
+            var leer = function () {
+                var p = new URL(location.href).searchParams.get('indice');
+                try {
+                    if (p) sessionStorage.setItem('casita-indice', p);
+                    p = p || sessionStorage.getItem('casita-indice');
+                } catch (e) {}
+                return p === 'd' || p === 'e' || p === 'f' ? p : 'c';
+            };
+            document.documentElement.setAttribute('data-indice', leer());
+            if (!window.__casitaIndice) {
+                window.__casitaIndice = true;
+                document.addEventListener('astro:after-swap', function () {
+                    document.documentElement.setAttribute('data-indice', leer());
+                });
+            }
+        })();
+    </script>
     <Temas />
     <ClientRouter />
     <style>
@@ -272,6 +319,286 @@ const angulos = pistas.map((p) => anguloPara(p.r));
         @media (prefers-reduced-motion: reduce) {
             .di-vinilo.sonando .di-gira { animation: none; }
             .di-brazo, .di-pista, .di-portada, .di-anillo { transition: none; }
+        }
+
+        /* ========================================================
+           PROPUESTAS NUEVAS DEL ÍNDICE (pruebas: ?indice=d|e|f)
+           Ninguna es un mueble ni un aparato de música: eso ya se probó.
+           ======================================================== */
+        .cartelera, .contactos, .portada-indice { display: none; }
+        html[data-indice="d"] .disco-indice,
+        html[data-indice="e"] .disco-indice,
+        html[data-indice="f"] .disco-indice { display: none; }
+        html[data-indice="d"] .cartelera { display: grid; }
+        html[data-indice="e"] .contactos,
+        html[data-indice="f"] .portada-indice { display: block; }
+
+        /* --- D: LA CARTELERA ---------------------------------------
+           Solo los nombres de las salas, enormes y huecos como el rótulo
+           de fondo de cada sala. Al señalar una, su nombre se rellena, la
+           pantalla de al lado pasa sus trabajos uno detrás de otro y la
+           luz de la habitación es la de esa carátula. */
+        html[data-indice="d"] .indice { background: #0c1a16; }
+        .cartelera {
+            position: relative;
+            grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+            grid-template-areas: "cabecera pantalla" "lista pantalla";
+            grid-template-rows: auto 1fr;
+            column-gap: clamp(28px, 5vw, 80px);
+            align-items: start;
+            color: #F4F1EC; text-align: left;
+        }
+        .ct-luz { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+        .ct-luz img {
+            position: absolute; inset: -10%; width: 120%; height: 120%; object-fit: cover;
+            filter: blur(70px) saturate(1.25); opacity: 0; transition: opacity 1s ease;
+        }
+        .ct-luz img.activa { opacity: 0.55; }
+        .ct-luz::after {
+            content: ''; position: absolute; inset: 0;
+            background: linear-gradient(90deg, rgba(12, 26, 22, 0.94) 0%, rgba(12, 26, 22, 0.78) 50%, rgba(12, 26, 22, 0.55) 100%);
+        }
+        .ct-cabecera, .ct-lista, .ct-pantalla { position: relative; z-index: 1; }
+        .ct-cabecera { grid-area: cabecera; }
+        .ct-titulo { margin: 0; font-family: 'Space Mono', monospace; font-size: 1rem; font-weight: 700; letter-spacing: 0.04em; }
+        .ct-ayuda { margin: 6px 0 0; max-width: 46ch; font-family: 'Space Mono', monospace; font-size: 0.8rem; line-height: 1.6; color: rgba(244, 241, 236, 0.6); }
+        .ct-lista { grid-area: lista; list-style: none; margin: clamp(18px, 3vh, 34px) 0 0; padding: 0; }
+        .ct-sala {
+            display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 18px;
+            width: 100%; padding: 0; border: 0; background: none; cursor: pointer;
+            color: inherit; font: inherit; text-align: left;
+        }
+        .ct-nombre {
+            font-family: 'Space Mono', monospace; font-weight: 700; text-transform: uppercase;
+            font-size: clamp(2.6rem, min(6vw, 10.5vh), 5.6rem); line-height: 1.04; letter-spacing: 0.05em;
+            color: transparent; -webkit-text-stroke: 1.5px rgba(244, 241, 236, 0.4);
+            transition: color 0.35s ease, -webkit-text-stroke-color 0.35s ease;
+        }
+        .ct-cuenta {
+            display: inline-flex; align-items: center; gap: 8px;
+            font-family: 'Space Mono', monospace; font-size: 0.78rem; color: rgba(244, 241, 236, 0.45);
+            transition: color 0.35s ease;
+        }
+        .ct-cuenta::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--color); opacity: 0.5; transition: opacity 0.35s ease; }
+        .ct-marcas { display: none; }
+        .ct-sala.activa .ct-nombre { color: #F4F1EC; -webkit-text-stroke-color: #F4F1EC; }
+        .ct-sala.activa .ct-cuenta { color: #F4F1EC; }
+        .ct-sala.activa .ct-cuenta::before { opacity: 1; }
+        .ct-sala:focus-visible { outline: none; }
+        .ct-sala:focus-visible .ct-nombre { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 10px; }
+
+        .ct-pantalla { grid-area: pantalla; align-self: center; justify-self: end; width: min(100%, 500px); margin: 0; }
+        .ct-marco { position: relative; aspect-ratio: 1; overflow: hidden; background: #050a08; box-shadow: 0 40px 90px rgba(0, 0, 0, 0.55); }
+        .ct-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.4s ease; }
+        .ct-foto.activa { opacity: 1; }
+        .ct-progreso { height: 2px; margin-top: 14px; background: rgba(244, 241, 236, 0.16); }
+        .ct-progreso span { display: block; height: 100%; width: 100%; background: #F4F1EC; transform: scaleX(0); transform-origin: left; }
+        .ct-progreso.corre span { animation: ctCorre 2.4s linear forwards; }
+        .ct-progreso.quieto { visibility: hidden; }
+        @keyframes ctCorre { to { transform: scaleX(1); } }
+        .ct-pie {
+            display: grid; grid-template-columns: 1fr auto; row-gap: 4px; margin-top: 12px;
+            font-family: 'Space Mono', monospace;
+        }
+        .ct-pie-etiqueta { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.1em; }
+        .ct-pie-cuenta { font-size: 0.75rem; color: rgba(244, 241, 236, 0.55); }
+        .ct-pie-titulo { grid-column: 1 / -1; font-size: 0.78rem; color: rgba(244, 241, 236, 0.6); }
+        html[data-indice="d"] .indice-cerrar { position: relative; z-index: 1; margin-top: 34px; font-family: 'Space Mono', monospace; color: #F4F1EC; border-color: rgba(244, 241, 236, 0.4); }
+        html[data-indice="d"] .indice-cerrar:hover,
+        html[data-indice="d"] .indice-cerrar:focus-visible { background: #F4F1EC; color: #0c1a16; }
+
+        /* --- E: LA HOJA DE CONTACTOS ---------------------------------
+           Todo el trabajo a la vista, como la hoja de contactos de un
+           carrete de 6×6: tiras de cuatro fotogramas cuadrados sobre papel,
+           el número de cada uno en el borde de la película, el nombre de
+           la sala escrito a mano y el lápiz graso rojo para marcar. */
+        html[data-indice="e"] .indice { background: #11231E; }
+        .contactos { text-align: left; }
+        html[data-indice="e"] .indice-panel { padding-top: 52px; }
+        .hc-papel {
+            width: min(100%, 1040px); margin: 0 auto;
+            padding: clamp(18px, 3vw, 38px) clamp(18px, 3.4vw, 44px) clamp(22px, 3vw, 40px);
+            background: #F4F1EC; color: #11231E;
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.08), 0 30px 60px rgba(0, 0, 0, 0.35);
+            transform: rotate(-0.5deg);
+        }
+        .hc-cabecera { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 28px; }
+        .hc-titulo { margin: 0; font-family: 'Architects Daughter', cursive; font-weight: 400; font-size: clamp(2rem, 3.4vw, 2.7rem); line-height: 1; }
+        .hc-ayuda { margin: 0; max-width: 44ch; font-family: 'Space Mono', monospace; font-size: 0.76rem; line-height: 1.55; color: rgba(17, 35, 30, 0.62); }
+        .hc-hoja { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px 34px; margin-top: 22px; }
+        .hc-nombre { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; font: inherit; }
+        .hc-sala {
+            padding: 0; border: 0; background: none; cursor: pointer; color: inherit;
+            font-family: 'Architects Daughter', cursive; font-size: 1.6rem; line-height: 1;
+            text-decoration: underline wavy transparent; text-decoration-thickness: 2px; text-underline-offset: 6px;
+            transition: text-decoration-color 0.3s ease;
+        }
+        .hc-sala:hover, .hc-sala:focus-visible { outline: none; text-decoration-color: #D74F42; }
+        .hc-cuenta { font-family: 'Space Mono', monospace; font-size: 0.7rem; color: rgba(17, 35, 30, 0.55); }
+        .hc-tiras { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+        .hc-tira {
+            --lado: clamp(72px, 7vw, 100px);
+            display: flex; gap: 5px; list-style: none; margin: 0;
+            padding: 18px 9px 26px; background: #141a17;
+        }
+        .hc-tira:nth-child(2) { transform: translateX(3px) rotate(0.3deg); }
+        .hc-foto {
+            position: relative; display: block; width: var(--lado); padding: 0; border: 0;
+            background: none; cursor: pointer; color: inherit; font: inherit; text-align: left;
+        }
+        .hc-num { position: absolute; top: -14px; left: 1px; font: 700 9px/1 'Space Mono', monospace; letter-spacing: 0.08em; color: #E8B059; }
+        .hc-marco { display: block; aspect-ratio: 1; overflow: hidden; background: #000; }
+        .hc-marco img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 0.4s ease; }
+        .hc-pie {
+            position: absolute; left: 0; right: 0; bottom: -18px;
+            font: 400 9px/1.2 'Space Mono', monospace; letter-spacing: 0.06em;
+            color: rgba(244, 241, 236, 0.75); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .hc-lapiz { position: absolute; left: -13px; top: -13px; width: calc(100% + 26px); height: calc(var(--lado) + 26px); overflow: visible; pointer-events: none; z-index: 2; }
+        .hc-lapiz path {
+            fill: none; stroke: #D74F42; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round;
+            vector-effect: non-scaling-stroke; stroke-dasharray: 600; stroke-dashoffset: 600;
+            transition: stroke-dashoffset 0.5s ease;
+        }
+        .hc-foto:hover .hc-lapiz path, .hc-foto:focus-visible .hc-lapiz path { stroke-dashoffset: 0; }
+        .hc-foto:hover .hc-marco img, .hc-foto:focus-visible .hc-marco img { transform: scale(1.06); }
+        .hc-foto:focus-visible { outline: none; }
+        html[data-indice="e"] .indice-cerrar { display: block; margin: 30px auto 0; font-family: 'Space Mono', monospace; color: #F4F1EC; border-color: rgba(244, 241, 236, 0.4); }
+        html[data-indice="e"] .indice-cerrar:hover,
+        html[data-indice="e"] .indice-cerrar:focus-visible { background: #F4F1EC; color: #11231E; }
+        /* Al llegar a la sala, el disco elegido se asoma y se marca */
+        :global(.sleeve-container.senalada) :global(.album-cover) { animation: hcSenala 0.9s ease 3; }
+        @keyframes hcSenala {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(215, 79, 66, 0); }
+            40% { box-shadow: 0 0 0 6px rgba(215, 79, 66, 0.9); }
+        }
+
+        /* --- F: COMO EN LA PORTADA --------------------------------------
+           El archivo dibujado igual que la casa de la portada: trazo de
+           tinta, el suelo a rayas, un punto rojo en cada cosa y su pastilla
+           debajo. Cada sala es un objeto; al señalarlo se le enciende la
+           luz, como a la ventana de la casa. Toma los colores de la casa,
+           así que en Navidad y Halloween se viste con ellos. */
+        html[data-indice="f"] .indice {
+            --tinta: #11231E; --fondo: #F4F1EC; --rojo: #D74F42; --luz: #FFE58A;
+            background: var(--fondo);
+        }
+        html[data-tema="navidad"][data-indice="f"] .indice { --tinta: var(--nv-crema); --fondo: var(--nv-noche-2); --rojo: var(--nv-rojo); --luz: var(--nv-oro); }
+        html[data-tema="halloween"][data-indice="f"] .indice { --tinta: var(--hw-hueso); --fondo: var(--hw-noche-2); --rojo: var(--hw-calabaza); --luz: #FF9A3C; }
+        .portada-indice {
+            --dibujo: 160px; --suelo: 176px; --hueco: clamp(6px, 1.6vw, 26px);
+            color: var(--tinta); text-align: center;
+        }
+        .ob-escena { display: flex; justify-content: center; gap: var(--hueco); list-style: none; margin: 0; padding: 0; }
+        .ob-escena li { position: relative; }
+        .ob-escena li::before {
+            content: ''; position: absolute; top: var(--suelo); height: 2px;
+            left: calc(var(--hueco) / -2 - 1px); right: calc(var(--hueco) / -2 - 1px);
+            background: repeating-linear-gradient(90deg, var(--tinta) 0 8px, transparent 8px 20px); opacity: 0.2;
+        }
+        .ob-escena li:first-child::before { left: -60px; }
+        .ob-escena li:last-child::before { right: -60px; }
+        .ob-cosa {
+            position: relative; display: flex; flex-direction: column; align-items: center;
+            width: var(--dibujo); padding: 0; border: 0; background: none; cursor: pointer;
+            color: inherit; font: inherit;
+        }
+        .ob-cosa:focus-visible { outline: none; }
+        .ob-dibujo { display: block; width: var(--dibujo); height: auto; aspect-ratio: 160 / 180; overflow: visible; }
+        .ob-dibujo .trazo { fill: none; stroke: var(--tinta); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+        .ob-dibujo .fino { stroke-width: 2.5; }
+        .ob-dibujo .relleno { fill: var(--fondo); }
+        .ob-dibujo .macizo { fill: var(--tinta); }
+        .ob-dibujo .luz { fill: var(--fondo); transition: fill 0.35s ease; }
+        .ob-dibujo .luz-roja { transition: fill 0.35s ease; }
+        .ob-dibujo path.luz-roja:not(.macizo) { fill: color-mix(in srgb, var(--rojo) 18%, var(--fondo)); }
+        .ob-dibujo polygon.luz-roja { fill: var(--tinta); }
+        .ob-play { fill: var(--tinta); opacity: 0; transition: opacity 0.3s ease; }
+        .ob-spray circle { fill: var(--tinta); opacity: 0; transition: opacity 0.25s ease, transform 0.4s ease; transform: translateX(6px); }
+        .ob-nota-vuela { font-size: 26px; fill: var(--tinta); opacity: 0; }
+        .ob-rueda { transform-box: fill-box; transform-origin: center; transition: transform 0.6s cubic-bezier(0.34, 1.4, 0.64, 1); }
+        .ob-palo { transform-box: view-box; transform-origin: 28px 96px; transform: rotate(-16deg); transition: transform 0.25s cubic-bezier(0.5, 0, 0.75, 0); }
+        .ob-punto { fill: var(--rojo); }
+        .ob-halo { fill: var(--rojo); opacity: 0.16; transform-box: fill-box; transform-origin: center; transition: transform 0.4s ease, opacity 0.4s ease; }
+        .ob-dibujo > g { transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        .ob-dibujo > g.ob-rueda { transition: transform 0.6s cubic-bezier(0.34, 1.4, 0.64, 1); }
+
+        .ob-cosa:is(:hover, :focus-visible) .ob-dibujo > g { transform: translateY(-5px); }
+        .ob-cosa:is(:hover, :focus-visible) .luz { fill: var(--luz); }
+        .ob-cosa:is(:hover, :focus-visible) .luz-roja { fill: var(--rojo); }
+        .ob-cosa:is(:hover, :focus-visible) path.luz-roja:not(.macizo) { fill: var(--rojo); }
+        .ob-cosa:is(:hover, :focus-visible) .ob-play { opacity: 1; }
+        .ob-cosa:is(:hover, :focus-visible) .ob-spray circle { opacity: 0.55; transform: none; }
+        .ob-cosa:is(:hover, :focus-visible) .ob-dibujo > g.ob-rueda { transform: translateY(-5px) rotate(40deg); }
+        .ob-cosa:is(:hover, :focus-visible) .ob-palo { transform: rotate(0deg); }
+        .ob-cosa:is(:hover, :focus-visible) .ob-nota-vuela { animation: obNota 1.4s ease-out infinite; }
+        .ob-cosa:is(:hover, :focus-visible) .ob-halo { transform: scale(1.6); opacity: 0.22; }
+        @keyframes obNota {
+            0% { opacity: 0; transform: translate(0, 10px); }
+            30% { opacity: 1; }
+            100% { opacity: 0; transform: translate(10px, -26px); }
+        }
+
+        .ob-hilo { width: 0; height: 26px; margin-top: 2px; border-left: 1.5px dashed color-mix(in srgb, var(--tinta) 28%, transparent); transition: border-color 0.3s ease; }
+        .ob-pastilla {
+            padding: 9px 18px; border: 2px solid color-mix(in srgb, var(--tinta) 30%, transparent); border-radius: 999px;
+            background: var(--fondo); color: color-mix(in srgb, var(--tinta) 82%, transparent);
+            font-family: 'Space Mono', monospace; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
+            white-space: nowrap; transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease;
+        }
+        .ob-cuenta { margin-top: 8px; font-family: 'Space Mono', monospace; font-size: 0.72rem; color: color-mix(in srgb, var(--tinta) 55%, transparent); }
+        .ob-cosa:is(:hover, :focus-visible) .ob-hilo { border-left-color: var(--rojo); }
+        .ob-cosa:is(:hover, :focus-visible) .ob-pastilla { background: var(--tinta); color: var(--fondo); border-color: var(--tinta); }
+        .ob-titulos {
+            min-height: 1.6em; margin: 26px auto 0; max-width: 76ch;
+            font-family: 'Space Mono', monospace; font-size: 0.8rem; line-height: 1.6;
+            color: color-mix(in srgb, var(--tinta) 72%, transparent);
+        }
+        .ob-rotulo {
+            margin: clamp(26px, 5vh, 52px) 0 0; padding-left: 0.3em;
+            font-family: 'Space Mono', monospace; font-size: clamp(2.1rem, 5.4vw, 4.2rem); font-weight: 700;
+            letter-spacing: 0.3em; text-transform: uppercase; line-height: 1.1;
+        }
+        .ob-ayuda { margin: 12px 0 0; font-family: 'Space Mono', monospace; font-size: 0.78rem; letter-spacing: 0.12em; color: color-mix(in srgb, var(--tinta) 58%, transparent); }
+        html[data-indice="f"] .indice-panel { text-align: center; }
+        html[data-indice="f"] .indice-cerrar {
+            margin-top: 30px; font-family: 'Space Mono', monospace; font-weight: 700;
+            color: var(--tinta); border: 2px solid color-mix(in srgb, var(--tinta) 30%, transparent);
+        }
+        html[data-indice="f"] .indice-cerrar:hover,
+        html[data-indice="f"] .indice-cerrar:focus-visible { background: var(--tinta); color: var(--fondo); }
+
+        @media (max-width: 760px) {
+            .cartelera { grid-template-columns: minmax(0, 1fr); grid-template-areas: "cabecera" "lista"; }
+            .ct-pantalla { display: none; }
+            .ct-nombre { font-size: clamp(2.1rem, 11vw, 3rem); }
+            .ct-sala { padding: 4px 0 8px; }
+            .ct-marcas {
+                display: block; flex-basis: 100%; margin-top: 2px;
+                font-family: 'Space Mono', monospace; font-size: 0.7rem; color: rgba(244, 241, 236, 0.5);
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+            }
+            .hc-papel { transform: none; }
+            .hc-hoja { gap: 20px; }
+            .hc-tira { --lado: 68px; padding: 16px 7px 24px; gap: 4px; }
+            .hc-sala { font-size: 1.4rem; }
+            .portada-indice { --dibujo: 100px; --suelo: 110px; --hueco: 10px; }
+            .ob-escena { display: grid; grid-template-columns: repeat(3, var(--dibujo)); justify-content: center; row-gap: 26px; column-gap: var(--hueco); }
+            .ob-escena li:first-child::before, .ob-escena li:last-child::before { left: calc(var(--hueco) / -2 - 1px); right: calc(var(--hueco) / -2 - 1px); }
+            .ob-hilo { height: 16px; }
+            .ob-pastilla { padding: 6px 10px; font-size: 0.64rem; letter-spacing: 0.08em; }
+            .ob-cuenta { font-size: 0.64rem; }
+            .ob-rotulo { font-size: 1.9rem; letter-spacing: 0.22em; }
+            .ob-titulos { font-size: 0.72rem; margin-top: 18px; }
+            .indice-panel { padding-bottom: 64px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .ct-luz img, .ct-foto, .ct-nombre { transition: none; }
+            .hc-lapiz path { transition: none; }
+            .hc-marco img { transition: none; }
+            .ob-dibujo > g, .ob-rueda, .ob-palo, .ob-halo { transition: none; }
+            .ob-cosa:is(:hover, :focus-visible) .ob-nota-vuela { animation: none; opacity: 1; }
+            :global(.sleeve-container.senalada) :global(.album-cover) { animation: none; outline: 4px solid #D74F42; }
         }
 
         .indice-cerrar {
@@ -1011,6 +1338,171 @@ const angulos = pistas.map((p) => anguloPara(p.r));
                     </div>
                 </div>
 
+                <!-- PROPUESTA D: LA CARTELERA -->
+                <div class="cartelera">
+                    <div class="ct-luz" aria-hidden="true">
+                        {estaciones.map((est) => discosDe(est).map((d) => <img src={d.portada} alt="" decoding="async" />))}
+                    </div>
+                    <header class="ct-cabecera">
+                        <h2 class="ct-titulo">{T.portfolio.indiceTitulo}</h2>
+                        <p class="ct-ayuda">{T.portfolio.indiceAyudaCartelera}</p>
+                    </header>
+                    <ol class="ct-lista">
+                        {estaciones.map((est, i) => (
+                            <li>
+                                <button type="button" class="ct-sala" data-ir={i} style={`--color: ${colorCaja[est.tema]}`}>
+                                    <span class="ct-nombre">{t(est.nombre, idioma)}</span>
+                                    <span class="ct-cuenta">{cuantos(discosDe(est).length)}</span>
+                                    <span class="ct-marcas">{etiquetas(est)}</span>
+                                </button>
+                            </li>
+                        ))}
+                    </ol>
+                    <figure class="ct-pantalla" aria-hidden="true">
+                        <div class="ct-marco">
+                            {estaciones.map((est, i) => discosDe(est).map((d) => (
+                                <img class="ct-foto" src={d.portada} alt="" decoding="async" data-sala={i}
+                                     data-etiqueta={t(d.etiqueta, idioma)} data-titulo={t(d.titulo, idioma)} />
+                            )))}
+                        </div>
+                        <div class="ct-progreso"><span></span></div>
+                        <figcaption class="ct-pie">
+                            <span class="ct-pie-etiqueta"></span>
+                            <span class="ct-pie-cuenta"></span>
+                            <span class="ct-pie-titulo"></span>
+                        </figcaption>
+                    </figure>
+                </div>
+
+                <!-- PROPUESTA E: LA HOJA DE CONTACTOS -->
+                <div class="contactos">
+                    <div class="hc-papel">
+                        <header class="hc-cabecera">
+                            <h2 class="hc-titulo">{T.portfolio.indiceTitulo}</h2>
+                            <p class="hc-ayuda">{T.portfolio.indiceAyudaHoja}</p>
+                        </header>
+                        <div class="hc-hoja">
+                            {estaciones.map((est, i) => (
+                                <section class="hc-sala-bloque">
+                                    <h3 class="hc-nombre">
+                                        <button type="button" class="hc-sala" data-ir={i}>{t(est.nombre, idioma)}</button>
+                                        <span class="hc-cuenta">{cuantos(discosDe(est).length)}</span>
+                                    </h3>
+                                    <div class="hc-tiras">
+                                        {hoja[i].map((tira) => (
+                                            <ol class="hc-tira">
+                                                {tira.map(({ d, n }) => (
+                                                    <li>
+                                                        <button type="button" class="hc-foto" data-ir={i} data-disco={d.id}>
+                                                            <span class="hc-num" aria-hidden="true">▸{n}</span>
+                                                            <span class="hc-marco"><img src={d.portada} alt="" decoding="async" /></span>
+                                                            <span class="hc-pie">{t(d.etiqueta, idioma)}</span>
+                                                            <svg class="hc-lapiz" viewBox="0 0 140 140" preserveAspectRatio="none" aria-hidden="true">
+                                                                <path d="M 30 11 C 62 3, 112 5, 129 17 C 139 42, 137 100, 127 126 C 98 137, 42 137, 14 125 C 3 97, 5 42, 17 15 C 30 6, 52 5, 70 8" />
+                                                            </svg>
+                                                        </button>
+                                                    </li>
+                                                ))}
+                                            </ol>
+                                        ))}
+                                    </div>
+                                </section>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PROPUESTA F: COMO EN LA PORTADA -->
+                <div class="portada-indice">
+                    <ul class="ob-escena">
+                        {estaciones.map((est, i) => (
+                            <li>
+                                <button type="button" class={`ob-cosa ob-cosa--${est.tema}`} data-ir={i} data-etiquetas={etiquetas(est)}>
+                                    <svg class="ob-dibujo" viewBox="0 0 160 180" aria-hidden="true">
+                                        {est.tema === 'duelo' && (
+                                            <g class="ob-rueda">
+                                                <circle class="trazo relleno" cx={balon.cx} cy={balon.cy} r={balon.r} />
+                                                <polygon class="trazo luz-roja" points={balonPentagono} />
+                                                <path class="trazo" d={balonCosturas} />
+                                            </g>
+                                        )}
+                                        {est.tema === 'tarara' && (
+                                            <g>
+                                                <rect class="trazo relleno" x="26" y="98" width="108" height="74" rx="5" />
+                                                <path class="trazo" d="M 26 118 H 134" />
+                                                <path class="macizo luz-roja" d="M 40 100 h 12 l -9 16 h -12 z M 66 100 h 12 l -9 16 h -12 z M 92 100 h 12 l -9 16 h -12 z M 118 100 h 12 l -9 16 h -12 z" />
+                                                <path class="trazo fino" d="M 40 138 H 76 M 40 154 H 64 M 96 138 H 118 M 96 154 H 112" />
+                                                <g class="ob-palo">
+                                                    <rect class="trazo relleno" x="26" y="76" width="108" height="20" rx="4" />
+                                                    <path class="macizo luz-roja" d="M 42 78 h 12 l -8 16 h -12 z M 68 78 h 12 l -8 16 h -12 z M 94 78 h 12 l -8 16 h -12 z M 120 78 h 10 l -8 16 h -12 z" />
+                                                </g>
+                                            </g>
+                                        )}
+                                        {est.tema === 'airbnb' && (
+                                            <g>
+                                                <path class="trazo" d="M 62 92 V 80 Q 62 72 70 72 H 90 Q 98 72 98 80 V 92" />
+                                                <rect class="trazo relleno" x="24" y="92" width="112" height="78" rx="11" />
+                                                <path class="trazo" d="M 48 92 V 170 M 112 92 V 170" />
+                                                <circle class="trazo luz" cx="80" cy="131" r="17" />
+                                                <path class="trazo fino" d="M 71 136 V 128 L 80 120 L 89 128 V 136 Z" />
+                                                <path class="trazo" d="M 38 170 v 4 M 122 170 v 4" />
+                                            </g>
+                                        )}
+                                        {est.tema === 'paula' && (
+                                            <g>
+                                                <rect class="trazo relleno" x="38" y="100" width="84" height="72" rx="16" />
+                                                <path class="luz-roja" d="M 42 132 H 118 V 154 Q 118 168 104 168 H 56 Q 42 168 42 154 Z" />
+                                                <path class="trazo fino" d="M 42 132 H 118" />
+                                                <rect class="trazo relleno" x="68" y="88" width="24" height="12" />
+                                                <rect class="trazo relleno" x="62" y="68" width="36" height="20" rx="4" />
+                                                <path class="trazo" d="M 98 78 C 112 78 118 82 120 92" />
+                                                <ellipse class="trazo relleno" cx="124" cy="104" rx="10" ry="13" />
+                                                <g class="ob-spray">
+                                                    <circle cx="50" cy="74" r="3" /><circle cx="40" cy="68" r="3.5" /><circle cx="38" cy="81" r="2.5" /><circle cx="28" cy="74" r="3" />
+                                                </g>
+                                            </g>
+                                        )}
+                                        {est.tema === 'publicidad' && (
+                                            <g>
+                                                <path class="trazo" d="M 80 84 L 60 54 M 80 84 L 102 50" />
+                                                <circle class="macizo" cx="60" cy="54" r="4" /><circle class="macizo" cx="102" cy="50" r="4" />
+                                                <rect class="trazo relleno" x="20" y="84" width="120" height="80" rx="12" />
+                                                <rect class="trazo luz" x="31" y="95" width="78" height="58" rx="8" />
+                                                <path class="ob-play" d="M 64 113 L 80 124 L 64 135 Z" />
+                                                <circle class="trazo" cx="124" cy="106" r="5" /><circle class="trazo" cx="124" cy="124" r="5" />
+                                                <path class="trazo fino" d="M 118 140 H 130 M 118 147 H 130" />
+                                                <path class="trazo" d="M 40 164 L 34 174 M 120 164 L 126 174" />
+                                            </g>
+                                        )}
+                                        {est.tema === 'obra' && (
+                                            <g>
+                                                <path class="trazo" d="M 80 122 V 164 M 80 164 L 54 174 M 80 164 L 106 174 M 80 164 V 174" />
+                                                <polygon class="trazo relleno" points="36,62 124,62 130,116 30,116" />
+                                                <path class="trazo" d="M 24 120 H 136" />
+                                                <path class="trazo fino" d="M 44 74 H 116 M 43 82 H 117 M 42 90 H 118 M 41 98 H 119 M 40 106 H 120" />
+                                                <g class="ob-notas">
+                                                    <ellipse class="macizo luz-roja" cx="58" cy="98" rx="5" ry="4" /><path class="trazo fino" d="M 63 98 V 76" />
+                                                    <ellipse class="macizo luz-roja" cx="80" cy="90" rx="5" ry="4" /><path class="trazo fino" d="M 85 90 V 68" />
+                                                    <ellipse class="macizo luz-roja" cx="102" cy="102" rx="5" ry="4" /><path class="trazo fino" d="M 107 102 V 80" />
+                                                </g>
+                                                <text class="ob-nota-vuela" x="112" y="60">♪</text>
+                                            </g>
+                                        )}
+                                        <circle class="ob-halo" cx="146" cy="40" r="13" />
+                                        <circle class="ob-punto" cx="146" cy="40" r="5" />
+                                    </svg>
+                                    <span class="ob-hilo" aria-hidden="true"></span>
+                                    <span class="ob-pastilla">{t(est.nombre, idioma)}</span>
+                                    <span class="ob-cuenta">{cuantos(discosDe(est).length)}</span>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                    <p class="ob-titulos" aria-hidden="true"></p>
+                    <h2 class="ob-rotulo">{T.portfolio.indiceTitulo}</h2>
+                    <p class="ob-ayuda">{T.portfolio.indiceAyudaCasa}</p>
+                </div>
+
                 <button type="button" class="indice-cerrar" id="indice-cerrar">{T.portfolio.indiceCerrar}</button>
             </div>
         </div>
@@ -1131,7 +1623,8 @@ const angulos = pistas.map((p) => anguloPara(p.r));
                 indice?.removeAttribute('inert');
                 indice?.classList.add('is-open');
                 document.body.classList.add('indice-abierto');
-                const primero = [...(indice?.querySelectorAll<HTMLElement>('[data-ir]') ?? [])].find((el) => el.offsetParent !== null);
+                // El primero que se ve (los SVG no tienen offsetParent: se mira si ocupan sitio)
+                const primero = [...(indice?.querySelectorAll<HTMLElement>('button[data-ir]') ?? [])].find((el) => el.getClientRects().length > 0);
                 primero?.focus();
             };
             const cerrarIndice = () => {
@@ -1160,8 +1653,89 @@ const angulos = pistas.map((p) => anguloPara(p.r));
                     updateCarousel();
                     requestAnimationFrame(() => track!.classList.remove('sin-viaje'));
                     cerrarIndice();
+                    // Propuesta E: si se eligió un fotograma, su disco se asoma y se marca
+                    const disco = caja.dataset.disco;
+                    if (disco) window.setTimeout(() => senalarDisco(disco), 380);
                 }, { signal: limpieza.signal });
             });
+            const senalarDisco = (id: string) => {
+                const funda = document.querySelector<HTMLElement>(`.sleeve-container[data-disco="${CSS.escape(id)}"]`);
+                if (!funda) return;
+                const vinilo = funda.querySelector<HTMLElement>('.vinyl-wrapper');
+                const datos = vinilo ? vinylData.get(vinilo) : null;
+                if (datos && datos.state === 'sheathed') funda.querySelector<HTMLElement>('.album-cover')?.click();
+                funda.classList.remove('senalada');
+                void funda.offsetWidth;
+                funda.classList.add('senalada');
+                window.setTimeout(() => funda.classList.remove('senalada'), 2800);
+            };
+
+            // Propuesta D: la cartelera. Al señalar una sala su nombre se
+            // rellena y la pantalla pasa sus trabajos uno detrás de otro.
+            const cartelera = indice?.querySelector<HTMLElement>('.cartelera');
+            if (cartelera) {
+                const salas = [...cartelera.querySelectorAll<HTMLElement>('.ct-sala')];
+                const fotos = [...cartelera.querySelectorAll<HTMLImageElement>('.ct-foto')];
+                const luces = [...cartelera.querySelectorAll<HTMLImageElement>('.ct-luz img')];
+                const progreso = cartelera.querySelector<HTMLElement>('.ct-progreso');
+                const pieEtiqueta = cartelera.querySelector('.ct-pie-etiqueta');
+                const pieCuenta = cartelera.querySelector('.ct-pie-cuenta');
+                const pieTitulo = cartelera.querySelector('.ct-pie-titulo');
+                const quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                let sala = -1, paso = 0, reloj = 0;
+                const mostrar = () => {
+                    const deSala = fotos.filter((f) => Number(f.dataset.sala) === sala);
+                    if (!deSala.length) return;
+                    const k = paso % deSala.length;
+                    const foto = deSala[k];
+                    fotos.forEach((f, n) => {
+                        f.classList.toggle('activa', f === foto);
+                        luces[n]?.classList.toggle('activa', f === foto);
+                    });
+                    if (pieEtiqueta) pieEtiqueta.textContent = foto.dataset.etiqueta ?? '';
+                    if (pieTitulo) pieTitulo.textContent = foto.dataset.titulo ?? '';
+                    if (pieCuenta) pieCuenta.textContent = deSala.length > 1 ? `${k + 1} / ${deSala.length}` : '';
+                    if (progreso) {
+                        const pasa = deSala.length > 1 && !quieto;
+                        progreso.classList.toggle('quieto', !pasa);
+                        progreso.classList.remove('corre');
+                        void progreso.offsetWidth;
+                        if (pasa) progreso.classList.add('corre');
+                    }
+                };
+                const elegir = (i: number) => {
+                    if (i === sala) return;
+                    sala = i; paso = 0;
+                    salas.forEach((s, n) => s.classList.toggle('activa', n === i));
+                    window.clearInterval(reloj);
+                    mostrar();
+                    if (!quieto) reloj = window.setInterval(() => {
+                        if (!indiceAbierto()) return;
+                        paso++; mostrar();
+                    }, 2400);
+                };
+                salas.forEach((s, i) => {
+                    s.addEventListener('pointerenter', () => elegir(i), { signal: limpieza.signal });
+                    s.addEventListener('focus', () => elegir(i), { signal: limpieza.signal });
+                });
+                elegir(0);
+                limpieza.signal.addEventListener('abort', () => window.clearInterval(reloj));
+            }
+
+            // Propuesta F: al señalar una cosa, debajo salen los trabajos de su sala
+            const portadaIndice = indice?.querySelector<HTMLElement>('.portada-indice');
+            if (portadaIndice) {
+                const linea = portadaIndice.querySelector('.ob-titulos');
+                let borra = 0;
+                portadaIndice.querySelectorAll<HTMLElement>('.ob-cosa').forEach((cosa) => {
+                    const pon = () => { window.clearTimeout(borra); if (linea) linea.textContent = cosa.dataset.etiquetas ?? ''; };
+                    const quita = () => { borra = window.setTimeout(() => { if (linea) linea.textContent = ''; }, 200); };
+                    cosa.addEventListener('pointerenter', pon, { signal: limpieza.signal });
+                    cosa.addEventListener('focus', pon, { signal: limpieza.signal });
+                    cosa.addEventListener('pointerleave', quita, { signal: limpieza.signal });
+                    cosa.addEventListener('blur', quita, { signal: limpieza.signal });
+                });
+            }
             // Propuesta C: al señalar una pista (en la lista o en el disco) el
             // brazo baja hasta ella, la etiqueta enseña su carátula y gira
             const vinilo = indice?.querySelector<HTMLElement>('.di-vinilo');

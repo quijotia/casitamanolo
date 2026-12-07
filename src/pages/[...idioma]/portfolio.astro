@@ -25,45 +25,21 @@ const T = textos[idioma];
 // Los discos de cada caja, en el orden en que salen en los estantes
 const discosDe = (est: (typeof estaciones)[number]) => [...est.izquierda, ...est.derecha];
 const cuantos = (n: number) => `${n} ${n === 1 ? T.portfolio.disco : T.portfolio.discos}`;
-// El color de cada caja: el de la galleta de sus discos
-const colorCaja: Record<string, string> = {
-    duelo: '#c9a24a', tarara: '#b3141c', airbnb: '#ff5a5f', paula: '#E2009F', publicidad: '#019df4', obra: '#7d8f86',
-};
+// Los trabajos de cada sala, para la línea que sale al señalarla
+const etiquetas = (est: (typeof estaciones)[number]) =>
+    discosDe(est).map((d) => t(d.etiqueta, idioma)).join(', ');
 
-// El disco. Cada tipo de trabajo es una pista del vinilo, de
-// fuera adentro como en un LP; su ancho depende de cuántos discos guarda,
-// con un mínimo para que todas se puedan señalar.
-const DC = { x: 560, y: 560 };            // centro del disco en el SVG (0 0 1200 1120)
-const R = 500;                            // radio del vinilo
-const rEtiqueta = 0.34 * R;
-const rSurco = 0.965 * R;
-const hueco = 7;                          // la franja lisa entre pista y pista
-const totalDiscos = estaciones.reduce((n, e) => n + discosDe(e).length, 0);
-const anchoMin = 0.055 * R;
-const reparto = rSurco - rEtiqueta - anchoMin * estaciones.length - hueco * (estaciones.length - 1);
-let bordePista = rSurco;
-const pistas = estaciones.map((est) => {
-    const ancho = anchoMin + reparto * (discosDe(est).length / totalDiscos);
-    const r = bordePista - ancho / 2;
-    bordePista -= ancho + hueco;
-    return { r, ancho };
-});
-// El brazo gira sobre un pivote fuera del disco, arriba a la derecha. Para
-// cada pista, el ángulo que deja la aguja justo encima de ella.
-const pivote = { x: DC.x + 0.9 * R, y: DC.y - 0.88 * R };
-const largoBrazo = 0.98 * R;
-const anguloPara = (radio: number) => {
-    let mejor = 0, error = Infinity;
-    for (let a = 30; a <= 150; a += 0.25) {
-        const x = pivote.x + largoBrazo * Math.cos((a * Math.PI) / 180) - DC.x;
-        const y = pivote.y + largoBrazo * Math.sin((a * Math.PI) / 180) - DC.y;
-        const e = Math.abs(Math.hypot(x, y) - radio);
-        if (e < error) { error = e; mejor = a; }
-    }
-    return mejor;
-};
-const anguloReposo = anguloPara(1.1 * R);
-const angulos = pistas.map((p) => anguloPara(p.r));
+// El balón de los docus. Pentágono en el centro, costuras hasta la mitad
+// y de ahí se abren en dos hasta el borde.
+const gr = (g: number) => (g * Math.PI) / 180;
+const pt = (cx: number, cy: number, r: number, g: number) =>
+    `${(cx + r * Math.cos(gr(g))).toFixed(1)},${(cy + r * Math.sin(gr(g))).toFixed(1)}`;
+const balon = { cx: 80, cy: 130, r: 44 };
+const giros = [-90, -18, 54, 126, 198];
+const balonPentagono = giros.map((g) => pt(balon.cx, balon.cy, 15, g)).join(' ');
+const balonCosturas = giros.map((g) =>
+    `M ${pt(balon.cx, balon.cy, 15, g)} L ${pt(balon.cx, balon.cy, 29, g)} M ${pt(balon.cx, balon.cy, 29, g)} L ${pt(balon.cx, balon.cy, balon.r, g - 26)} M ${pt(balon.cx, balon.cy, 29, g)} L ${pt(balon.cx, balon.cy, balon.r, g + 26)}`
+).join(' ');
 ---
 
 <!DOCTYPE html>
@@ -138,151 +114,132 @@ const angulos = pistas.map((p) => anguloPara(p.r));
         .section-title-glifo { font-size: 0.9rem; letter-spacing: 0; opacity: 0.8; }
 
         /* ========================================================
-           EL ÍNDICE: EL DISCO
+           EL ÍNDICE: COMO EN LA PORTADA
            Se entra por aquí y se vuelve cuando quieras: ir con las flechas
            de una en una hasta la sexta no era manera.
-           Aquí la casa se queda fuera: un campo de azul ultramar, un
-           vinilo negro enorme y tipografía ancha. El índice es el propio
-           disco: cada tipo de trabajo es una pista, de fuera adentro, y
-           su ancho dice cuánto guarda. Al lado, la lista de pistas como en
-           la contraportada. Al señalar una, el brazo baja hasta su surco,
-           la etiqueta enseña su carátula y el disco gira.
+           El archivo dibujado igual que la casa de la portada: trazo de
+           tinta, el suelo a rayas, un punto rojo en cada cosa y su pastilla
+           debajo. Cada sala es un objeto (balón, claqueta, maleta, perfume,
+           tele y atril); al señalarlo se le enciende la luz, como a la
+           ventana de la casa, y debajo salen los trabajos que guarda. Toma
+           los colores de la casa, así que en Navidad y Halloween se viste
+           con ellos.
            ======================================================== */
         .indice {
             position: fixed; inset: 0; z-index: 120;
             display: flex; align-items: center; justify-content: center;
             padding: clamp(16px, 4vw, 40px);
-            --campo: #1d2fbf;
-            --crema: #f3ead7;
-            background:
-                radial-gradient(ellipse 70% 80% at 72% 50%, #2b41e6 0%, transparent 70%),
-                linear-gradient(160deg, #1f33c9 0%, #1a2aa8 55%, #121d78 100%);
+            --tinta: #11231E; --fondo: #F4F1EC; --rojo: #D74F42; --luz: #FFE58A;
+            background: var(--fondo);
             opacity: 0; pointer-events: none;
             transition: opacity 0.45s ease;
         }
         .indice.is-open { opacity: 1; pointer-events: auto; }
-        .indice-panel { width: min(1260px, 100%); max-height: 100%; padding: 0 12px; overflow-y: auto; overflow-x: hidden; }
+        .indice-panel { width: min(1260px, 100%); max-height: 100%; padding: 0 12px; overflow-y: auto; overflow-x: hidden; text-align: center; }
+        html[data-tema="navidad"] .indice { --tinta: var(--nv-crema); --fondo: var(--nv-noche-2); --rojo: var(--nv-rojo); --luz: var(--nv-oro); }
+        html[data-tema="halloween"] .indice { --tinta: var(--hw-hueso); --fondo: var(--hw-noche-2); --rojo: var(--hw-calabaza); --luz: #FF9A3C; }
 
-        .disco-indice {
-            display: grid;
-            grid-template-columns: minmax(300px, 0.85fr) minmax(0, 1.15fr);
-            grid-template-areas: "cabecera vinilo" "lista vinilo";
-            grid-template-rows: auto 1fr;
-            column-gap: clamp(28px, 4vw, 72px);
-            align-items: start;
-            color: var(--crema);
+        .portada-indice {
+            --dibujo: 160px; --suelo: 176px; --hueco: clamp(6px, 1.6vw, 26px);
+            color: var(--tinta);
+        }
+        .ob-escena { display: flex; justify-content: center; gap: var(--hueco); list-style: none; margin: 0; padding: 0; }
+        .ob-escena li { position: relative; }
+        .ob-escena li::before {
+            content: ''; position: absolute; top: var(--suelo); height: 2px;
+            left: calc(var(--hueco) / -2 - 1px); right: calc(var(--hueco) / -2 - 1px);
+            background: repeating-linear-gradient(90deg, var(--tinta) 0 8px, transparent 8px 20px); opacity: 0.2;
+        }
+        .ob-escena li:first-child::before { left: -60px; }
+        .ob-escena li:last-child::before { right: -60px; }
+        .ob-cosa {
+            position: relative; display: flex; flex-direction: column; align-items: center;
+            width: var(--dibujo); padding: 0; border: 0; background: none; cursor: pointer;
+            color: inherit; font: inherit;
+        }
+        .ob-cosa:focus-visible { outline: none; }
+        .ob-dibujo { display: block; width: var(--dibujo); height: auto; aspect-ratio: 160 / 180; overflow: visible; }
+        .ob-dibujo .trazo { fill: none; stroke: var(--tinta); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+        .ob-dibujo .fino { stroke-width: 2.5; }
+        .ob-dibujo .relleno { fill: var(--fondo); }
+        .ob-dibujo .macizo { fill: var(--tinta); }
+        .ob-dibujo .luz { fill: var(--fondo); transition: fill 0.35s ease; }
+        .ob-dibujo .luz-roja { transition: fill 0.35s ease; }
+        .ob-dibujo path.luz-roja:not(.macizo) { fill: color-mix(in srgb, var(--rojo) 18%, var(--fondo)); }
+        .ob-dibujo polygon.luz-roja { fill: var(--tinta); }
+        .ob-play { fill: var(--tinta); opacity: 0; transition: opacity 0.3s ease; }
+        .ob-spray circle { fill: var(--tinta); opacity: 0; transition: opacity 0.25s ease, transform 0.4s ease; transform: translateX(6px); }
+        .ob-nota-vuela { font-size: 26px; fill: var(--tinta); opacity: 0; }
+        .ob-rueda { transform-box: fill-box; transform-origin: center; transition: transform 0.6s cubic-bezier(0.34, 1.4, 0.64, 1); }
+        .ob-palo { transform-box: view-box; transform-origin: 28px 96px; transform: rotate(-16deg); transition: transform 0.25s cubic-bezier(0.5, 0, 0.75, 0); }
+        .ob-punto { fill: var(--rojo); }
+        .ob-halo { fill: var(--rojo); opacity: 0.16; transform-box: fill-box; transform-origin: center; transition: transform 0.4s ease, opacity 0.4s ease; }
+        .ob-dibujo > g { transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        .ob-dibujo > g.ob-rueda { transition: transform 0.6s cubic-bezier(0.34, 1.4, 0.64, 1); }
+
+        .ob-cosa:is(:hover, :focus-visible) .ob-dibujo > g { transform: translateY(-5px); }
+        .ob-cosa:is(:hover, :focus-visible) .luz { fill: var(--luz); }
+        .ob-cosa:is(:hover, :focus-visible) .luz-roja { fill: var(--rojo); }
+        .ob-cosa:is(:hover, :focus-visible) path.luz-roja:not(.macizo) { fill: var(--rojo); }
+        .ob-cosa:is(:hover, :focus-visible) .ob-play { opacity: 1; }
+        .ob-cosa:is(:hover, :focus-visible) .ob-spray circle { opacity: 0.55; transform: none; }
+        .ob-cosa:is(:hover, :focus-visible) .ob-dibujo > g.ob-rueda { transform: translateY(-5px) rotate(40deg); }
+        .ob-cosa:is(:hover, :focus-visible) .ob-palo { transform: rotate(0deg); }
+        .ob-cosa:is(:hover, :focus-visible) .ob-nota-vuela { animation: obNota 1.4s ease-out infinite; }
+        .ob-cosa:is(:hover, :focus-visible) .ob-halo { transform: scale(1.6); opacity: 0.22; }
+        @keyframes obNota {
+            0% { opacity: 0; transform: translate(0, 10px); }
+            30% { opacity: 1; }
+            100% { opacity: 0; transform: translate(10px, -26px); }
         }
 
-        .di-cabecera { grid-area: cabecera; padding-top: clamp(8px, 4vh, 48px); }
-        .di-titulo {
-            margin: 0 0 14px;
-            font-family: 'Unbounded', 'Space Mono', sans-serif; font-weight: 800;
-            font-size: clamp(2.6rem, 5.6vw, 5.2rem); line-height: 0.92; letter-spacing: -0.03em;
-            color: var(--crema);
+        .ob-hilo { width: 0; height: 26px; margin-top: 2px; border-left: 1.5px dashed color-mix(in srgb, var(--tinta) 28%, transparent); transition: border-color 0.3s ease; }
+        .ob-pastilla {
+            padding: 9px 18px; border: 2px solid color-mix(in srgb, var(--tinta) 30%, transparent); border-radius: 999px;
+            background: var(--fondo); color: color-mix(in srgb, var(--tinta) 82%, transparent);
+            font-family: 'Space Mono', monospace; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
+            white-space: nowrap; transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease;
         }
-        .di-ayuda {
-            max-width: 26em; margin: 0 0 clamp(20px, 4vh, 40px);
-            font-size: 0.86rem; line-height: 1.55; color: rgba(243, 234, 215, 0.72);
+        .ob-cuenta { margin-top: 8px; font-family: 'Space Mono', monospace; font-size: 0.72rem; color: color-mix(in srgb, var(--tinta) 55%, transparent); }
+        .ob-cosa:is(:hover, :focus-visible) .ob-hilo { border-left-color: var(--rojo); }
+        .ob-cosa:is(:hover, :focus-visible) .ob-pastilla { background: var(--tinta); color: var(--fondo); border-color: var(--tinta); }
+        .ob-titulos {
+            min-height: 1.6em; margin: 26px auto 0; max-width: 76ch;
+            font-family: 'Space Mono', monospace; font-size: 0.8rem; line-height: 1.6;
+            color: color-mix(in srgb, var(--tinta) 72%, transparent);
         }
-
-        .di-lista { grid-area: lista; list-style: none; margin: 0; padding: 0; counter-reset: none; }
-        .di-lista li + li .di-pista { border-top: 1px solid rgba(243, 234, 215, 0.2); }
-        .di-pista {
-            display: grid; grid-template-columns: 2.4em minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline;
-            width: 100%; padding: 13px 4px 12px; border: 0; background: none; cursor: pointer;
-            text-align: left; color: var(--crema); font-family: 'Space Mono', monospace;
-            transition: transform 0.3s var(--ease-spring);
+        .ob-rotulo {
+            margin: clamp(26px, 5vh, 52px) 0 0; padding-left: 0.3em;
+            font-family: 'Space Mono', monospace; font-size: clamp(2.1rem, 5.4vw, 4.2rem); font-weight: 700;
+            letter-spacing: 0.3em; text-transform: uppercase; line-height: 1.1;
         }
-        .di-pista:focus-visible { outline: 2px solid var(--crema); outline-offset: 2px; border-radius: 2px; }
-        .di-num {
-            align-self: center;
-            display: grid; place-items: center; width: 1.9em; height: 1.9em; border-radius: 50%;
-            font-size: 0.78rem; font-weight: 700;
-            box-shadow: inset 0 0 0 1.5px rgba(243, 234, 215, 0.55);
-            transition: background-color 0.25s ease, box-shadow 0.25s ease, color 0.25s ease;
-        }
-        .di-nombre {
-            display: inline-block;
-            font-family: 'Unbounded', 'Space Mono', sans-serif; font-weight: 700;
-            font-size: clamp(1.25rem, 2.1vw, 1.85rem); line-height: 1.1; letter-spacing: -0.01em;
-            text-transform: lowercase;
-        }
-        .di-nombre::first-letter { text-transform: uppercase; }
-        .di-cuenta { font-size: 0.78rem; color: rgba(243, 234, 215, 0.72); white-space: nowrap; }
-        .di-titulos {
-            grid-column: 2 / 4;
-            margin-top: 4px;
-            font-size: 0.72rem; line-height: 1.4; color: rgba(243, 234, 215, 0.55);
-            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-        }
-        .di-pista.activa { transform: translateX(8px); }
-        .di-pista.activa .di-num { background: var(--color); box-shadow: none; color: #0d0d10; }
-        .di-pista.activa .di-titulos { color: rgba(243, 234, 215, 0.85); }
-
-        /* El vinilo */
-        .di-vinilo { grid-area: vinilo; position: relative; align-self: center; }
-        .di-vinilo svg { display: block; width: 100%; height: auto; overflow: visible; }
-        .di-sombra { fill: rgba(5, 10, 50, 0.45); filter: blur(18px); }
-        .di-canto { fill: none; stroke: #2a2a30; stroke-width: 3; }
-        .di-liso { fill: none; stroke: #08080a; }
-        .di-anillo {
-            fill: none; stroke: var(--color); stroke-opacity: 0;
-            pointer-events: stroke; cursor: pointer;
-            transition: stroke-opacity 0.3s ease;
-        }
-        .di-anillo.activa { stroke-opacity: 0.5; }
-        .di-etiqueta { fill: var(--crema); }
-        .di-etiqueta-texto { font-family: 'Space Mono', monospace; font-size: 15px; font-weight: 700; letter-spacing: 3px; fill: #b3141c; }
-        .di-etiqueta-rpm { font-family: 'Unbounded', sans-serif; font-weight: 800; font-size: 30px; fill: #1d2fbf; }
-        .di-portada { opacity: 0; transition: opacity 0.35s ease; }
-        .di-portada.activa { opacity: 1; }
-        .di-agujero { fill: #1a2aa8; stroke: #c9c1ad; stroke-width: 2; }
-        .di-reflejo { pointer-events: none; }
-
-        .di-gira { transform-origin: 560px 560px; }
-        .di-vinilo.sonando .di-gira { animation: diGira 6s linear infinite; }
-        @keyframes diGira { to { transform: rotate(360deg); } }
-
-        .di-brazo {
-            transform-origin: 1010px 120px;
-            transform: rotate(var(--angulo));
-            transition: transform 0.7s cubic-bezier(0.35, 1.3, 0.5, 1);
-            filter: drop-shadow(10px 18px 10px rgba(5, 10, 50, 0.45));
-        }
-        .di-brazo-tubo { fill: none; stroke: #e7e9ec; stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; }
-        .di-capsula { fill: #0d0d10; stroke: #e7e9ec; stroke-width: 3; }
-        .di-contrapeso { fill: #c9ccd1; stroke: #8a8f96; stroke-width: 2; }
-        .di-pivote { fill: #c9ccd1; stroke: #8a8f96; stroke-width: 3; filter: drop-shadow(6px 10px 8px rgba(5, 10, 50, 0.45)); }
-        .di-pivote-centro { fill: #0d0d10; }
-
+        .ob-ayuda { margin: 12px 0 0; font-family: 'Space Mono', monospace; font-size: 0.78rem; letter-spacing: 0.12em; color: color-mix(in srgb, var(--tinta) 58%, transparent); }
         @media (max-width: 760px) {
-            .disco-indice {
-                grid-template-columns: minmax(0, 1fr);
-                grid-template-areas: "cabecera" "vinilo" "lista";
-                grid-template-rows: auto;
-            }
-            .di-cabecera { padding-top: 6px; }
-            .di-titulo { font-size: 2.5rem; }
-            .di-ayuda { margin-bottom: 8px; }
-            .di-vinilo { width: min(100%, 420px); margin: 0 auto 6px; }
-            .di-pista { padding: 10px 2px 9px; }
-            .di-nombre { font-size: 1.15rem; }
+            .portada-indice { --dibujo: 100px; --suelo: 110px; --hueco: 10px; }
+            .ob-escena { display: grid; grid-template-columns: repeat(3, var(--dibujo)); justify-content: center; row-gap: 26px; column-gap: var(--hueco); }
+            .ob-escena li:first-child::before, .ob-escena li:last-child::before { left: calc(var(--hueco) / -2 - 1px); right: calc(var(--hueco) / -2 - 1px); }
+            .ob-hilo { height: 16px; }
+            .ob-pastilla { padding: 6px 10px; font-size: 0.64rem; letter-spacing: 0.08em; }
+            .ob-cuenta { font-size: 0.64rem; }
+            .ob-rotulo { font-size: 1.9rem; letter-spacing: 0.22em; }
+            .ob-ayuda { letter-spacing: 0.04em; }
+            .ob-titulos { font-size: 0.72rem; margin-top: 18px; }
             .indice-panel { padding-bottom: 64px; }
         }
         @media (prefers-reduced-motion: reduce) {
-            .di-vinilo.sonando .di-gira { animation: none; }
-            .di-brazo, .di-pista, .di-portada, .di-anillo { transition: none; }
+            .ob-dibujo > g, .ob-rueda, .ob-palo, .ob-halo { transition: none; }
+            .ob-cosa:is(:hover, :focus-visible) .ob-nota-vuela { animation: none; opacity: 1; }
         }
 
         .indice-cerrar {
-            margin: 28px 0 0;
-            font-family: 'Unbounded', 'Space Mono', sans-serif; font-size: 0.8rem; font-weight: 500;
+            margin: 30px 0 0;
+            font-family: 'Space Mono', monospace; font-size: 0.8rem; font-weight: 700;
             letter-spacing: 0.02em;
-            color: var(--crema); background: none;
-            border: 1px solid rgba(243, 234, 215, 0.5); border-radius: 999px;
+            color: var(--tinta); background: none;
+            border: 2px solid color-mix(in srgb, var(--tinta) 30%, transparent); border-radius: 999px;
             padding: 12px 26px; cursor: pointer; transition: background-color 0.3s, color 0.3s;
         }
-        .indice-cerrar:hover, .indice-cerrar:focus-visible { background: var(--crema); color: var(--campo); }
+        .indice-cerrar:hover, .indice-cerrar:focus-visible { background: var(--tinta); color: var(--fondo); }
 
         /* Al saltar de caja el viaje no se ve: está tapado por el índice */
         .stations-track.sin-viaje { transition: none; }
@@ -926,89 +883,97 @@ const angulos = pistas.map((p) => anguloPara(p.r));
             </div>
         </div>
 
-        <!-- EL ÍNDICE: el disco del archivo -->
+        <!-- EL ÍNDICE: las salas dibujadas como en la portada -->
         <div class="indice is-open" id="indice" role="dialog" aria-modal="true" aria-labelledby="indice-titulo">
             <div class="indice-panel">
-                <div class="disco-indice">
-                    <header class="di-cabecera">
-                        <h2 class="di-titulo" id="indice-titulo">{T.portfolio.indiceTitulo}</h2>
-                        <p class="di-ayuda">{T.portfolio.indiceAyuda}</p>
-                    </header>
-
-                    <ol class="di-lista">
-                        {estaciones.map((est, i) => {
-                            const discos = discosDe(est);
-                            return (
-                                <li>
-                                    <button type="button" class="di-pista" data-ir={i} data-pista={i}
-                                            style={`--color: ${colorCaja[est.tema] ?? '#f3ead7'}`}>
-                                        <span class="di-num" aria-hidden="true">{i + 1}</span>
-                                        <span class="di-nombre">{t(est.nombre, idioma)}</span>
-                                        <span class="di-cuenta">{cuantos(discos.length)}</span>
-                                        <span class="di-titulos">{discos.map((d) => t(d.titulo, idioma)).join(', ')}</span>
-                                    </button>
-                                </li>
-                            );
-                        })}
-                    </ol>
-
-                    <div class="di-vinilo" data-angulos={angulos.join(',')} data-reposo={anguloReposo}
-                         style={`--angulo: ${anguloReposo}deg`} aria-hidden="true">
-                        <svg viewBox="0 0 1200 1120" role="presentation">
-                            <defs>
-                                <radialGradient id="di-surcos" gradientUnits="userSpaceOnUse" cx={DC.x} cy={DC.y} r="5" spreadMethod="repeat">
-                                    <stop offset="0" stop-color="#0d0d10" />
-                                    <stop offset="0.55" stop-color="#1b1b20" />
-                                    <stop offset="1" stop-color="#0d0d10" />
-                                </radialGradient>
-                                <linearGradient id="di-brillo" x1="0" y1="0" x2="1" y2="1">
-                                    <stop offset="0.18" stop-color="#fff" stop-opacity="0" />
-                                    <stop offset="0.3" stop-color="#fff" stop-opacity="0.13" />
-                                    <stop offset="0.42" stop-color="#fff" stop-opacity="0" />
-                                    <stop offset="0.6" stop-color="#fff" stop-opacity="0" />
-                                    <stop offset="0.72" stop-color="#fff" stop-opacity="0.08" />
-                                    <stop offset="0.84" stop-color="#fff" stop-opacity="0" />
-                                </linearGradient>
-                                <clipPath id="di-recorte-etiqueta"><circle cx={DC.x} cy={DC.y} r={rEtiqueta - 6} /></clipPath>
-                                <path id="di-curva" d={`M ${DC.x - rEtiqueta + 34},${DC.y} A ${rEtiqueta - 34} ${rEtiqueta - 34} 0 0 1 ${DC.x + rEtiqueta - 34},${DC.y}`} />
-                            </defs>
-
-                            <circle class="di-sombra" cx={DC.x + 14} cy={DC.y + 26} r={R} />
-                            <g class="di-gira">
-                                <circle cx={DC.x} cy={DC.y} r={R} fill="url(#di-surcos)" />
-                                <circle cx={DC.x} cy={DC.y} r={R} class="di-canto" />
-                                {pistas.map((p, i) => (
-                                    <circle class="di-anillo" cx={DC.x} cy={DC.y} r={p.r} stroke-width={p.ancho}
-                                            data-ir={i} data-pista={i} style={`--color: ${colorCaja[estaciones[i].tema] ?? '#f3ead7'}`} />
-                                ))}
-                                {pistas.slice(1).map((p) => (
-                                    <circle class="di-liso" cx={DC.x} cy={DC.y} r={p.r + p.ancho / 2 + hueco / 2} stroke-width={hueco} />
-                                ))}
-                                <circle cx={DC.x} cy={DC.y} r={rEtiqueta + 10} class="di-liso" stroke-width="20" />
-                                <circle cx={DC.x} cy={DC.y} r={rEtiqueta} class="di-etiqueta" />
-                                <text class="di-etiqueta-texto"><textPath href="#di-curva" startOffset="50%" text-anchor="middle">CASITA MANOLO · MADRID — NYC</textPath></text>
-                                <text class="di-etiqueta-rpm" x={DC.x} y={DC.y + rEtiqueta * 0.62} text-anchor="middle">33⅓</text>
-                                <g clip-path="url(#di-recorte-etiqueta)">
-                                    {estaciones.map((est, i) => (
-                                        <image class="di-portada" data-portada={i} href={discosDe(est)[0].portada}
-                                               x={DC.x - rEtiqueta} y={DC.y - rEtiqueta} width={rEtiqueta * 2} height={rEtiqueta * 2}
-                                               preserveAspectRatio="xMidYMid slice" />
-                                    ))}
-                                </g>
-                                <circle cx={DC.x} cy={DC.y} r="11" class="di-agujero" />
-                            </g>
-                            <circle cx={DC.x} cy={DC.y} r={R} fill="url(#di-brillo)" class="di-reflejo" />
-
-                            <!-- El brazo: dibujado hacia la derecha desde el pivote y girado -->
-                            <g class="di-brazo">
-                                <path class="di-brazo-tubo" d={`M ${pivote.x} ${pivote.y} L ${pivote.x + largoBrazo - 70} ${pivote.y} L ${pivote.x + largoBrazo - 30} ${pivote.y + 14}`} />
-                                <rect class="di-capsula" x={pivote.x + largoBrazo - 44} y={pivote.y + 2} width="48" height="26" rx="4" transform={`rotate(20 ${pivote.x + largoBrazo - 20} ${pivote.y + 14})`} />
-                                <rect class="di-contrapeso" x={pivote.x - 86} y={pivote.y - 17} width="58" height="34" rx="6" />
-                            </g>
-                            <circle class="di-pivote" cx={pivote.x} cy={pivote.y} r="34" />
-                            <circle class="di-pivote-centro" cx={pivote.x} cy={pivote.y} r="12" />
-                        </svg>
-                    </div>
+                <div class="portada-indice">
+                    <ul class="ob-escena">
+                        {estaciones.map((est, i) => (
+                            <li>
+                                <button type="button" class={`ob-cosa ob-cosa--${est.tema}`} data-ir={i} data-etiquetas={etiquetas(est)}>
+                                    <svg class="ob-dibujo" viewBox="0 0 160 180" aria-hidden="true">
+                                        {est.tema === 'duelo' && (
+                                            <g class="ob-rueda">
+                                                <circle class="trazo relleno" cx={balon.cx} cy={balon.cy} r={balon.r} />
+                                                <polygon class="trazo luz-roja" points={balonPentagono} />
+                                                <path class="trazo" d={balonCosturas} />
+                                            </g>
+                                        )}
+                                        {est.tema === 'tarara' && (
+                                            <g>
+                                                <rect class="trazo relleno" x="26" y="98" width="108" height="74" rx="5" />
+                                                <path class="trazo" d="M 26 118 H 134" />
+                                                <path class="macizo luz-roja" d="M 40 100 h 12 l -9 16 h -12 z M 66 100 h 12 l -9 16 h -12 z M 92 100 h 12 l -9 16 h -12 z M 118 100 h 12 l -9 16 h -12 z" />
+                                                <path class="trazo fino" d="M 40 138 H 76 M 40 154 H 64 M 96 138 H 118 M 96 154 H 112" />
+                                                <g class="ob-palo">
+                                                    <rect class="trazo relleno" x="26" y="76" width="108" height="20" rx="4" />
+                                                    <path class="macizo luz-roja" d="M 42 78 h 12 l -8 16 h -12 z M 68 78 h 12 l -8 16 h -12 z M 94 78 h 12 l -8 16 h -12 z M 120 78 h 10 l -8 16 h -12 z" />
+                                                </g>
+                                            </g>
+                                        )}
+                                        {est.tema === 'airbnb' && (
+                                            <g>
+                                                <path class="trazo" d="M 62 92 V 80 Q 62 72 70 72 H 90 Q 98 72 98 80 V 92" />
+                                                <rect class="trazo relleno" x="24" y="92" width="112" height="78" rx="11" />
+                                                <path class="trazo" d="M 48 92 V 170 M 112 92 V 170" />
+                                                <circle class="trazo luz" cx="80" cy="131" r="17" />
+                                                <path class="trazo fino" d="M 71 136 V 128 L 80 120 L 89 128 V 136 Z" />
+                                                <path class="trazo" d="M 38 170 v 4 M 122 170 v 4" />
+                                            </g>
+                                        )}
+                                        {est.tema === 'paula' && (
+                                            <g>
+                                                <rect class="trazo relleno" x="38" y="100" width="84" height="72" rx="16" />
+                                                <path class="luz-roja" d="M 42 132 H 118 V 154 Q 118 168 104 168 H 56 Q 42 168 42 154 Z" />
+                                                <path class="trazo fino" d="M 42 132 H 118" />
+                                                <rect class="trazo relleno" x="68" y="88" width="24" height="12" />
+                                                <rect class="trazo relleno" x="62" y="68" width="36" height="20" rx="4" />
+                                                <path class="trazo" d="M 98 78 C 112 78 118 82 120 92" />
+                                                <ellipse class="trazo relleno" cx="124" cy="104" rx="10" ry="13" />
+                                                <g class="ob-spray">
+                                                    <circle cx="50" cy="74" r="3" /><circle cx="40" cy="68" r="3.5" /><circle cx="38" cy="81" r="2.5" /><circle cx="28" cy="74" r="3" />
+                                                </g>
+                                            </g>
+                                        )}
+                                        {est.tema === 'publicidad' && (
+                                            <g>
+                                                <path class="trazo" d="M 80 84 L 60 54 M 80 84 L 102 50" />
+                                                <circle class="macizo" cx="60" cy="54" r="4" /><circle class="macizo" cx="102" cy="50" r="4" />
+                                                <rect class="trazo relleno" x="20" y="84" width="120" height="80" rx="12" />
+                                                <rect class="trazo luz" x="31" y="95" width="78" height="58" rx="8" />
+                                                <path class="ob-play" d="M 64 113 L 80 124 L 64 135 Z" />
+                                                <circle class="trazo" cx="124" cy="106" r="5" /><circle class="trazo" cx="124" cy="124" r="5" />
+                                                <path class="trazo fino" d="M 118 140 H 130 M 118 147 H 130" />
+                                                <path class="trazo" d="M 40 164 L 34 174 M 120 164 L 126 174" />
+                                            </g>
+                                        )}
+                                        {est.tema === 'obra' && (
+                                            <g>
+                                                <path class="trazo" d="M 80 122 V 164 M 80 164 L 54 174 M 80 164 L 106 174 M 80 164 V 174" />
+                                                <polygon class="trazo relleno" points="36,62 124,62 130,116 30,116" />
+                                                <path class="trazo" d="M 24 120 H 136" />
+                                                <path class="trazo fino" d="M 44 74 H 116 M 43 82 H 117 M 42 90 H 118 M 41 98 H 119 M 40 106 H 120" />
+                                                <g class="ob-notas">
+                                                    <ellipse class="macizo luz-roja" cx="58" cy="98" rx="5" ry="4" /><path class="trazo fino" d="M 63 98 V 76" />
+                                                    <ellipse class="macizo luz-roja" cx="80" cy="90" rx="5" ry="4" /><path class="trazo fino" d="M 85 90 V 68" />
+                                                    <ellipse class="macizo luz-roja" cx="102" cy="102" rx="5" ry="4" /><path class="trazo fino" d="M 107 102 V 80" />
+                                                </g>
+                                                <text class="ob-nota-vuela" x="112" y="60">♪</text>
+                                            </g>
+                                        )}
+                                        <circle class="ob-halo" cx="146" cy="40" r="13" />
+                                        <circle class="ob-punto" cx="146" cy="40" r="5" />
+                                    </svg>
+                                    <span class="ob-hilo" aria-hidden="true"></span>
+                                    <span class="ob-pastilla">{t(est.nombre, idioma)}</span>
+                                    <span class="ob-cuenta">{cuantos(discosDe(est).length)}</span>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                    <p class="ob-titulos" aria-hidden="true"></p>
+                    <h2 class="ob-rotulo" id="indice-titulo">{T.portfolio.indiceTitulo}</h2>
+                    <p class="ob-ayuda">{T.portfolio.indiceAyuda}</p>
                 </div>
 
                 <button type="button" class="indice-cerrar" id="indice-cerrar">{T.portfolio.indiceCerrar}</button>
@@ -1131,7 +1096,7 @@ const angulos = pistas.map((p) => anguloPara(p.r));
                 indice?.removeAttribute('inert');
                 indice?.classList.add('is-open');
                 document.body.classList.add('indice-abierto');
-                const primero = [...(indice?.querySelectorAll<HTMLElement>('[data-ir]') ?? [])].find((el) => el.offsetParent !== null);
+                const primero = indice?.querySelector<HTMLElement>('button[data-ir]');
                 primero?.focus();
             };
             const cerrarIndice = () => {
@@ -1162,32 +1127,20 @@ const angulos = pistas.map((p) => anguloPara(p.r));
                     cerrarIndice();
                 }, { signal: limpieza.signal });
             });
-            // Propuesta C: al señalar una pista (en la lista o en el disco) el
-            // brazo baja hasta ella, la etiqueta enseña su carátula y gira
-            const vinilo = indice?.querySelector<HTMLElement>('.di-vinilo');
-            if (vinilo) {
-                const angulos = (vinilo.dataset.angulos ?? '').split(',').map(Number);
-                const reposo = Number(vinilo.dataset.reposo);
-                const piezas = [...indice!.querySelectorAll<HTMLElement | SVGElement>('[data-pista], [data-portada]')];
-                let suelta = 0;
-                const activar = (i: number | null) => {
-                    clearTimeout(suelta);
-                    piezas.forEach((el) => {
-                        const n = Number((el as HTMLElement).dataset.pista ?? (el as HTMLElement).dataset.portada);
-                        el.classList.toggle('activa', n === i);
-                    });
-                    vinilo.classList.toggle('sonando', i !== null);
-                    vinilo.style.setProperty('--angulo', `${i === null ? reposo : angulos[i]}deg`);
-                };
-                indice!.querySelectorAll<HTMLElement | SVGElement>('[data-pista]').forEach((el) => {
-                    const i = Number((el as HTMLElement).dataset.pista);
-                    el.addEventListener('pointerenter', () => activar(i), { signal: limpieza.signal });
-                    el.addEventListener('focus', () => activar(i), { signal: limpieza.signal });
-                    el.addEventListener('pointerleave', () => { suelta = window.setTimeout(() => activar(null), 160); }, { signal: limpieza.signal });
-                    el.addEventListener('blur', () => activar(null), { signal: limpieza.signal });
+            // Al señalar una cosa, debajo salen los trabajos de su sala
+            const portadaIndice = indice?.querySelector<HTMLElement>('.portada-indice');
+            if (portadaIndice) {
+                const linea = portadaIndice.querySelector('.ob-titulos');
+                let borra = 0;
+                portadaIndice.querySelectorAll<HTMLElement>('.ob-cosa').forEach((cosa) => {
+                    const pon = () => { window.clearTimeout(borra); if (linea) linea.textContent = cosa.dataset.etiquetas ?? ''; };
+                    const quita = () => { borra = window.setTimeout(() => { if (linea) linea.textContent = ''; }, 200); };
+                    cosa.addEventListener('pointerenter', pon, { signal: limpieza.signal });
+                    cosa.addEventListener('focus', pon, { signal: limpieza.signal });
+                    cosa.addEventListener('pointerleave', quita, { signal: limpieza.signal });
+                    cosa.addEventListener('blur', quita, { signal: limpieza.signal });
                 });
             }
-
             updateCarousel();
 
             // --- VINILOS ---
